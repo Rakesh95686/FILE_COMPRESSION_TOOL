@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HuffPress — Huffman File Compressor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --border: rgba(255,255,255,0.07);
+      --text: #f0eff5;
+      --muted: #6b6a7a;
+      --accent: #7c6aff;
+      --accent2: #ff6a88;
+      --accent-glow: rgba(124,106,255,0.25);
+      --green: #3effa3;
+      --mono: 'DM Mono', monospace;
+    }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── Noise overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.6;
+    }
+
+    /* ── Nav ── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 48px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,10,15,0.85);
+      backdrop-filter: blur(12px);
+    }
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.2rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-logo span { color: var(--accent); }
+    .nav-badge {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 100px;
+    }
+
+    /* ── Hero ── */
+    .hero {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 120px 40px 80px;
+      text-align: center;
+      overflow: hidden;
+    }
+
+    /* Radial gradient blobs */
+    .blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    .blob-1 {
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(124,106,255,0.15) 0%, transparent 70%);
+      top: -100px; left: -150px;
+      animation: drift 12s ease-in-out infinite alternate;
+    }
+    .blob-2 {
+      width: 400px; height: 400px;
+      background: radial-gradient(circle, rgba(255,106,136,0.12) 0%, transparent 70%);
+      bottom: 0; right: -100px;
+      animation: drift 15s ease-in-out infinite alternate-reverse;
+    }
+    .blob-3 {
+      width: 300px; height: 300px;
+      background: radial-gradient(circle, rgba(62,255,163,0.08) 0%, transparent 70%);
+      top: 40%; left: 50%;
+      transform: translateX(-50%);
+      animation: drift 18s ease-in-out infinite alternate;
+    }
+    @keyframes drift {
+      from { transform: translate(0,0); }
+      to { transform: translate(40px, 30px); }
+    }
+
+    .hero-inner { position: relative; z-index: 1; max-width: 800px; }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: rgba(124,106,255,0.1);
+      border: 1px solid rgba(124,106,255,0.25);
+      padding: 6px 14px;
+      border-radius: 100px;
+      margin-bottom: 32px;
+      animation: fadeUp 0.8s ease both;
+    }
+    .eyebrow-dot {
+      width: 6px; height: 6px;
+      background: var(--accent);
+      border-radius: 50%;
+      animation: pulse-dot 2s ease infinite;
+    }
+    @keyframes pulse-dot {
+      0%,100% { opacity:1; transform: scale(1); }
+      50% { opacity:0.4; transform: scale(0.6); }
+    }
+
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: clamp(3rem, 8vw, 6rem);
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--text);
+      animation: fadeUp 0.8s 0.1s ease both;
+    }
+    h1 .gradient-text {
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-sub {
+      font-size: 1.1rem;
+      color: var(--muted);
+      line-height: 1.7;
+      margin: 28px auto 48px;
+      max-width: 520px;
+      font-weight: 300;
+      animation: fadeUp 0.8s 0.2s ease both;
+    }
+
+    .cta-group {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      animation: fadeUp 0.8s 0.3s ease both;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 16px 32px;
+      border-radius: 12px;
+      text-decoration: none;
+      transition: all 0.25s ease;
+      border: none;
+      cursor: pointer;
+      letter-spacing: -0.01em;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 0 40px var(--accent-glow);
+    }
+    .btn-primary:hover {
+      background: #9282ff;
+      transform: translateY(-2px);
+      box-shadow: 0 0 60px rgba(124,106,255,0.4);
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-outline:hover {
+      border-color: rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.04);
+      transform: translateY(-2px);
+    }
+
+    /* ── Stats row ── */
+    .stats {
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      margin: 80px auto 0;
+      max-width: 680px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      animation: fadeUp 0.8s 0.4s ease both;
+    }
+    .stat {
+      flex: 1;
+      padding: 28px 24px;
+      text-align: center;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .stat:last-child { border-right: none; }
+    .stat-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: var(--text);
+      letter-spacing: -0.04em;
+    }
+    .stat-value .accent { color: var(--accent); }
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-top: 4px;
+    }
+
+    /* ── Features section ── */
+    .section {
+      position: relative;
+      z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 100px 40px;
+    }
+
+    .section-label {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 64px;
+      max-width: 480px;
+      line-height: 1.1;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .feature-card {
+      background: var(--surface);
+      padding: 36px 32px;
+      transition: background 0.2s;
+    }
+    .feature-card:hover { background: #16161f; }
+
+    .feature-icon {
+      width: 44px; height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      margin-bottom: 20px;
+      background: rgba(124,106,255,0.12);
+      border: 1px solid rgba(124,106,255,0.2);
+    }
+
+    .feature-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .feature-desc {
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    /* ── Algorithm section ── */
+    .algo-section {
+      position: relative;
+      z-index: 1;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 100px 40px;
+    }
+    .algo-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: center;
+    }
+    .algo-steps { display: flex; flex-direction: column; gap: 24px; }
+    .algo-step {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+    }
+    .step-num {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--accent);
+      background: rgba(124,106,255,0.1);
+      border: 1px solid rgba(124,106,255,0.2);
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .step-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+    .step-desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    /* Code block demo */
+    .code-demo {
+      background: #0d0d14;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+    .code-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .code-dot { width:10px;height:10px;border-radius:50%; }
+    .code-dot.r { background:#ff5f57; }
+    .code-dot.y { background:#febc2e; }
+    .code-dot.g { background:#28c840; }
+    .code-filename {
+      margin-left: 8px;
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .code-body { padding: 24px; line-height: 2; }
+    .code-comment { color: #3d3d5a; }
+    .code-key { color: var(--accent); }
+    .code-val { color: var(--green); }
+    .code-str { color: var(--accent2); }
+    .code-op { color: var(--muted); }
+
+    /* ── Footer ── */
+    footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid var(--border);
+      padding: 40px 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .footer-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1rem;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .footer-logo span { color: var(--accent); }
+    .footer-note {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+
+    @keyframes fadeUp {
+      from { opacity:0; transform: translateY(20px); }
+      to { opacity:1; transform: translateY(0); }
+    }
+
+    @media (max-width: 768px) {
+      nav { padding: 16px 24px; }
+      .algo-inner { grid-template-columns: 1fr; gap: 48px; }
+      footer { flex-direction: column; gap: 16px; text-align: center; }
+      .stats { flex-direction: column; border-radius: 12px; }
+      .stat { border-right: none; border-bottom: 1px solid var(--border); }
+      .stat:last-child { border-bottom: none; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Huff<span>Press</span></a>
+  <span class="nav-badge">v1.0 · Huffman Coding</span>
+</nav>
+
+<!-- Blobs -->
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+<div class="blob blob-3"></div>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">
+      <span class="eyebrow-dot"></span>
+      Lossless Data Compression
+    </div>
+
+    <h1>
+      Compress.<br/>
+      <span class="gradient-text">Perfectly.</span>
+    </h1>
+
+    <p class="hero-sub">
+      Upload any text-based file and let Huffman Coding shrink it — intelligently, without losing a single byte of data.
+    </p>
+
+    <div class="cta-group">
+      <a href="/compress" class="btn btn-primary">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Compress a File
+      </a>
+      <a href="/decompress" class="btn btn-outline">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Decompress
+      </a>
+    </div>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-value"><span class="accent">80</span>%</div>
+        <div class="stat-label">Max reduction</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value">100<span class="accent">%</span></div>
+        <div class="stat-label">Lossless</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value"><span class="accent">14+</span></div>
+        <div class="stat-label">File formats</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<div class="section">
+  <div class="section-label">// Why HuffPress</div>
+  <h2 class="section-title">Everything you need to compress smarter</h2>
+
+  <div class="features-grid">
+    <div class="feature-card">
+      <div class="feature-icon">🗜️</div>
+      <div class="feature-title">True Lossless Compression</div>
+      <div class="feature-desc">Every bit of your original file is reconstructed perfectly on decompression. No approximations, no guessing.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">⚡</div>
+      <div class="feature-title">O(n log n) Speed</div>
+      <div class="feature-desc">Huffman tree construction is blazing fast. Large files compress in milliseconds on the server.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🔒</div>
+      <div class="feature-title">Privacy First</div>
+      <div class="feature-desc">Uploaded files are deleted immediately after processing. Zero permanent storage, zero tracking.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📄</div>
+      <div class="feature-title">14+ File Formats</div>
+      <div class="feature-desc">TXT, CSV, JSON, XML, Markdown, Python, Java, C/C++, HTML, CSS, JS, YAML, INI and more.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">📊</div>
+      <div class="feature-title">Real-Time Stats</div>
+      <div class="feature-desc">See original size, compressed size, and exact compression ratio after every operation.</div>
+    </div>
+    <div class="feature-card">
+      <div class="feature-icon">🎯</div>
+      <div class="feature-title">Drag & Drop UX</div>
+      <div class="feature-desc">Intuitive file picker with drag-and-drop support. No complicated settings — just upload and go.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Algorithm -->
+<div class="algo-section">
+  <div class="algo-inner">
+    <div>
+      <div class="section-label">// How it works</div>
+      <h2 class="section-title">Huffman Coding, explained simply</h2>
+      <div class="algo-steps">
+        <div class="algo-step">
+          <div class="step-num">01</div>
+          <div>
+            <div class="step-title">Count character frequencies</div>
+            <div class="step-desc">Each unique character in the file is counted. Common characters will get shorter codes.</div>
+          </div>
+        </div>
+        <div class="algo-step">
+          <div class="step-num">02</div>
+          <div>
+            <div class="step-title">Build a priority tree</div>
+            <div class="step-desc">A binary tree is built using a min-heap — rarer characters sit deeper in the tree.</div>
+          </div>
+        </div>
+        <div class="algo-step">
+          <div class="step-num">03</div>
+          <div>
+            <div class="step-title">Assign variable-length codes</div>
+            <div class="step-desc">'A' might be encoded as <code style="color:var(--accent);font-family:var(--mono)">0</code>, while 'Z' becomes <code style="color:var(--accent);font-family:var(--mono)">11010</code>.</div>
+          </div>
+        </div>
+        <div class="algo-step">
+          <div class="step-num">04</div>
+          <div>
+            <div class="step-title">Encode & pack to bytes</div>
+            <div class="step-desc">The bit-stream is written to a compact binary file alongside the decode table.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="code-demo">
+      <div class="code-header">
+        <div class="code-dot r"></div>
+        <div class="code-dot y"></div>
+        <div class="code-dot g"></div>
+        <span class="code-filename">huffman_example.py</span>
+      </div>
+      <div class="code-body">
+        <div><span class="code-comment"># Input text</span></div>
+        <div><span class="code-key">text</span> <span class="code-op">=</span> <span class="code-str">"AAABBC"</span></div>
+        <div>&nbsp;</div>
+        <div><span class="code-comment"># Frequencies</span></div>
+        <div><span class="code-key">freq</span> <span class="code-op">=</span> {<span class="code-str">'A'</span>: <span class="code-val">3</span>, <span class="code-str">'B'</span>: <span class="code-val">2</span>, <span class="code-str">'C'</span>: <span class="code-val">1</span>}</div>
+        <div>&nbsp;</div>
+        <div><span class="code-comment"># Huffman codes generated</span></div>
+        <div><span class="code-key">codes</span> <span class="code-op">=</span> {</div>
+        <div>&nbsp;&nbsp;<span class="code-str">'A'</span>: <span class="code-val">'0'</span>,   <span class="code-comment">// 1 bit</span></div>
+        <div>&nbsp;&nbsp;<span class="code-str">'B'</span>: <span class="code-val">'10'</span>,  <span class="code-comment">// 2 bits</span></div>
+        <div>&nbsp;&nbsp;<span class="code-str">'C'</span>: <span class="code-val">'11'</span>,  <span class="code-comment">// 2 bits</span></div>
+        <div>}</div>
+        <div>&nbsp;</div>
+        <div><span class="code-comment"># 9 bits vs 48 bits ASCII</span></div>
+        <div><span class="code-comment"># → 81% compression 🎉</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Footer -->
+<footer>
+  <a class="footer-logo" href="/">Huff<span>Press</span></a>
+  <div class="footer-note">Huffman Coding · Aashish Joshi · MIT License</div>
+</footer>
+
+</body>
+</html>

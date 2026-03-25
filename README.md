@@ -86,7 +86,7 @@ Huffman coding assigns shorter binary codes to frequent characters and longer co
 
 ## 👨‍💻 Author
 
-**Aashish** · [@AAs6395](https://github.com/AAs6395) · jaashish109@gmail.com
+**Aashish** · [@Rakesh95686](https://github.com/Rakesh95686) · rakeshlohani47@gmail.com
 
 ---
 

@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Decompress — HuffPress</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #16161f;
+      --border: rgba(255,255,255,0.07);
+      --border-hover: rgba(255,255,255,0.14);
+      --text: #f0eff5;
+      --muted: #6b6a7a;
+      --accent: #06d6a0;
+      --accent-rgb: 6, 214, 160;
+      --accent-glow: rgba(6,214,160,0.25);
+      --accent2: #ff6a88;
+      --green: #3effa3;
+      --red: #ff6a88;
+      --mono: 'DM Mono', monospace;
+    }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.6;
+    }
+
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 48px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,10,15,0.9);
+      backdrop-filter: blur(12px);
+    }
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-logo span { color: #7c6aff; }
+    .nav-crumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .nav-crumb .sep { opacity: 0.4; }
+    .nav-crumb .current { color: var(--accent); }
+
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 64px 32px 80px;
+    }
+
+    main::before {
+      content: '';
+      position: fixed;
+      top: 30%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(6,214,160,0.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .page-header { margin-bottom: 48px; }
+    .page-tag {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--accent);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .page-tag::before {
+      content: '';
+      display: block;
+      width: 24px;
+      height: 1px;
+      background: var(--accent);
+    }
+    h1 {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 2.6rem;
+      letter-spacing: -0.04em;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+    .page-sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 300;
+    }
+
+    .upload-zone {
+      border: 1.5px dashed var(--border-hover);
+      border-radius: 16px;
+      padding: 56px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: var(--surface);
+      position: relative;
+      overflow: hidden;
+    }
+    .upload-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(6,214,160,0.05) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .upload-zone:hover::before,
+    .upload-zone.dragover::before { opacity: 1; }
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--accent);
+      background: var(--surface2);
+    }
+    .upload-zone.dragover { transform: scale(1.01); }
+
+    .upload-icon-wrap {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      background: rgba(6,214,160,0.08);
+      border: 1px solid rgba(6,214,160,0.18);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 24px;
+      font-size: 2rem;
+      transition: transform 0.2s;
+    }
+    .upload-zone:hover .upload-icon-wrap { transform: scale(1.08); }
+
+    .upload-primary {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+    .upload-secondary {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+    .huff-badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      background: rgba(6,214,160,0.08);
+      border: 1px solid rgba(6,214,160,0.2);
+      padding: 5px 14px;
+      border-radius: 8px;
+    }
+    #fileInput { display: none; }
+
+    .file-preview {
+      display: none;
+      align-items: center;
+      gap: 16px;
+      margin-top: 20px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      animation: slideIn 0.3s ease;
+    }
+    .file-preview.show { display: flex; }
+    .file-preview-icon { font-size: 1.6rem; flex-shrink: 0; }
+    .file-preview-info { flex: 1; min-width: 0; }
+    .file-preview-name {
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+    }
+    .file-preview-size {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .file-preview-remove {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      transition: all 0.2s;
+    }
+    .file-preview-remove:hover { border-color: var(--red); color: var(--red); }
+
+    .action-btn {
+      display: none;
+      width: 100%;
+      margin-top: 16px;
+      padding: 18px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.01em;
+      color: #0a0a0f;
+      background: var(--accent);
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      box-shadow: 0 0 30px var(--accent-glow);
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+    .action-btn.show { display: flex; }
+    .action-btn:hover:not(:disabled) {
+      background: #08f0b4;
+      box-shadow: 0 0 50px rgba(6,214,160,0.4);
+      transform: translateY(-1px);
+    }
+    .action-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+    .progress-wrap {
+      display: none;
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .progress-wrap.show { display: block; }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .progress-bar {
+      height: 4px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 100px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #06f0c0);
+      border-radius: 100px;
+      width: 0%;
+      transition: width 0.4s ease;
+    }
+
+    .result-card {
+      display: none;
+      margin-top: 24px;
+      border-radius: 14px;
+      overflow: hidden;
+      animation: slideIn 0.4s ease;
+    }
+    .result-card.show { display: block; }
+    .result-card.success {
+      border: 1px solid rgba(62,255,163,0.2);
+      background: rgba(62,255,163,0.04);
+    }
+    .result-card.error {
+      border: 1px solid rgba(255,106,136,0.2);
+      background: rgba(255,106,136,0.04);
+    }
+    .result-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .result-icon { font-size: 1.1rem; }
+    .result-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .result-card.success .result-title { color: var(--green); }
+    .result-card.error .result-title { color: var(--red); }
+    .result-body { padding: 20px; }
+    .error-text { font-size: 0.9rem; color: var(--muted); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .stat-box {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .stat-box-label {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 6px;
+    }
+    .stat-box-value {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.4rem;
+      letter-spacing: -0.04em;
+      color: var(--text);
+    }
+    .stat-box-value.highlight { color: var(--accent); }
+    .stat-box-sub {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-decoration: none;
+      margin-top: 40px;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: var(--accent); }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid rgba(0,0,0,0.2);
+      border-top-color: #0a0a0f;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes slideIn {
+      from { opacity:0; transform: translateY(10px); }
+      to { opacity:1; transform: translateY(0); }
+    }
+
+    @media (max-width: 640px) {
+      nav { padding: 16px 20px; }
+      main { padding: 40px 20px 60px; }
+      h1 { font-size: 2rem; }
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <a class="nav-logo" href="/">Huff<span>Press</span></a>
+  <div class="nav-crumb">
+    <span>Home</span>
+    <span class="sep">/</span>
+    <span class="current">Decompress</span>
+  </div>
+</nav>
+
+<main>
+  <div class="page-header">
+    <div class="page-tag">Decompress</div>
+    <h1>Restore your file</h1>
+    <p class="page-sub">Upload a <code style="font-family:var(--mono);color:var(--accent);font-size:0.9em">.huff</code> compressed file and get your original text back — perfectly.</p>
+  </div>
+
+  <div class="upload-zone" id="uploadZone">
+    <div class="upload-icon-wrap">📂</div>
+    <div class="upload-primary">Drop your .huff file here</div>
+    <div class="upload-secondary">or click to browse your device</div>
+    <div class="huff-badge">.huff — HuffPress archive</div>
+    <input type="file" id="fileInput" accept=".huff,.bin" />
+  </div>
+
+  <div class="file-preview" id="filePreview">
+    <div class="file-preview-icon">📦</div>
+    <div class="file-preview-info">
+      <div class="file-preview-name" id="previewName">—</div>
+      <div class="file-preview-size" id="previewSize">—</div>
+    </div>
+    <button class="file-preview-remove" id="removeFile">Remove</button>
+  </div>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label">
+      <span id="progressLabel">Decompressing…</span>
+      <span>Huffman decoding</span>
+    </div>
+    <div class="progress-bar">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </div>
+
+  <button class="action-btn" id="actionBtn">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    Decompress & Download
+  </button>
+
+  <div class="result-card" id="resultCard">
+    <div class="result-header">
+      <div class="result-icon" id="resultIcon"></div>
+      <div class="result-title" id="resultTitle"></div>
+    </div>
+    <div class="result-body" id="resultBody"></div>
+  </div>
+
+  <a href="/" class="back-link">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    Back to home
+  </a>
+</main>
+
+<script>
+  const zone = document.getElementById('uploadZone');
+  const input = document.getElementById('fileInput');
+  const preview = document.getElementById('filePreview');
+  const previewName = document.getElementById('previewName');
+  const previewSize = document.getElementById('previewSize');
+  const removeBtn = document.getElementById('removeFile');
+  const actionBtn = document.getElementById('actionBtn');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressFill = document.getElementById('progressFill');
+  const progressLabel = document.getElementById('progressLabel');
+  const resultCard = document.getElementById('resultCard');
+  const resultIcon = document.getElementById('resultIcon');
+  const resultTitle = document.getElementById('resultTitle');
+  const resultBody = document.getElementById('resultBody');
+
+  let selectedFile = null;
+
+  function fmt(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/(1024*1024)).toFixed(1) + ' MB';
+  }
+
+  function showFile(file) {
+    selectedFile = file;
+    previewName.textContent = file.name;
+    previewSize.textContent = fmt(file.size);
+    preview.classList.add('show');
+    actionBtn.classList.add('show');
+    resultCard.classList.remove('show');
+  }
+
+  function clearFile() {
+    selectedFile = null;
+    input.value = '';
+    preview.classList.remove('show');
+    actionBtn.classList.remove('show');
+    resultCard.classList.remove('show');
+    progressWrap.classList.remove('show');
+  }
+
+  zone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { if (input.files[0]) showFile(input.files[0]); });
+  removeBtn.addEventListener('click', clearFile);
+
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    const f = e.dataTransfer.files[0];
+    if (f) showFile(f);
+  });
+
+  actionBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    actionBtn.disabled = true;
+    actionBtn.innerHTML = '<div class="spinner"></div> Decompressing…';
+    progressWrap.classList.add('show');
+    progressLabel.textContent = 'Reading Huffman codes…';
+    resultCard.classList.remove('show');
+
+    let pct = 0;
+    const iv = setInterval(() => {
+      pct = Math.min(pct + Math.random() * 12, 88);
+      progressFill.style.width = pct + '%';
+      if (pct > 30) progressLabel.textContent = 'Decoding bit stream…';
+      if (pct > 65) progressLabel.textContent = 'Reconstructing text…';
+    }, 200);
+
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+
+    try {
+      const res = await fetch('/api/decompress', { method: 'POST', body: fd });
+      clearInterval(iv);
+      progressFill.style.width = '100%';
+
+      if (res.ok) {
+        const compSize = parseInt(res.headers.get('X-Compressed-Size') || '0');
+        const decompSize = parseInt(res.headers.get('X-Decompressed-Size') || '0');
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = selectedFile.name.replace(/\.[^.]+$/, '') + '_decompressed.txt';
+        document.body.appendChild(a);
+        a.click();
+        URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+
+        resultCard.className = 'result-card show success';
+        resultIcon.textContent = '✅';
+        resultTitle.textContent = 'Decompressed successfully — download started';
+        resultBody.innerHTML = `
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-box-label">Compressed</div>
+              <div class="stat-box-value">${fmt(compSize)}</div>
+              <div class="stat-box-sub">.huff archive size</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-box-label">Restored</div>
+              <div class="stat-box-value highlight">${fmt(decompSize)}</div>
+              <div class="stat-box-sub">original file size</div>
+            </div>
+          </div>
+        `;
+      } else {
+        const err = await res.json();
+        showError(err.error || 'Decompression failed');
+      }
+    } catch (e) {
+      clearInterval(iv);
+      showError('Network error — please try again');
+    }
+
+    setTimeout(() => {
+      progressWrap.classList.remove('show');
+      progressFill.style.width = '0%';
+      actionBtn.disabled = false;
+      actionBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Decompress & Download`;
+    }, 1200);
+  });
+
+  function showError(msg) {
+    resultCard.className = 'result-card show error';
+    resultIcon.textContent = '❌';
+    resultTitle.textContent = 'Decompression failed';
+    resultBody.innerHTML = `<p class="error-text">${msg}</p>`;
+    progressWrap.classList.remove('show');
+    progressFill.style.width = '0%';
+    actionBtn.disabled = false;
+    actionBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Decompress & Download`;
+  }
+</script>
+
+</body>
+</html>
